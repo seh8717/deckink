@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deckink"
+version = "0.1.0"
+description = "Zero-dependency PowerPoint (.pptx) linter with cross-platform XML checks and optional Windows COM rendering"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+authors = [
+  { name = "SEH" },
+]
+keywords = [
+  "pptx",
+  "powerpoint",
+  "openxml",
+  "ooxml",
+  "linter",
+  "layout",
+  "typography",
+  "slides",
+  "quality-assurance",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Office/Business",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Text Processing :: Markup :: XML",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["python-pptx", "Pillow"]
+
+[project.urls]
+Homepage = "https://github.com/seh8717/deckink"
+Repository = "https://github.com/seh8717/deckink"
+Issues = "https://github.com/seh8717/deckink/issues"
+
+[project.scripts]
+deckink = "deckink.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

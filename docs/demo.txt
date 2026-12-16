@@ -1,0 +1,18 @@
+$ python -I -B examples/demo_synthetic.py
+=== Passing Deck (XML mode) ===
+deckink 0.1.0 | mode=xml | slides=1/1 | fail=0 warn=0 info=0 | status=PASS
+skipped_com_checks: rendered-bounds, rendered-overflow, rendered-text-overlap, orphan-wrap, unit-split
+
+=== Failing Deck (XML mode) ===
+deckink 0.1.0 | mode=xml | slides=1/1 | fail=3 warn=2 info=0 | status=FAIL
+skipped_com_checks: rendered-bounds, rendered-overflow, rendered-text-overlap, orphan-wrap, unit-split
+1:Overflowing Box: [FAIL] (canvas-bounds) Shape exceeds slide canvas (right by 60.0 pt)
+1:Overflowing Box: [FAIL] (font-size) Minimum font size 6.0 pt is below 8.0 pt (1 run(s), source=run, sample='Tiny footnote text')
+1:Stretched Chart: [FAIL] (image-aspect) Image aspect ratio distorted by 100.0% (natural 1.000 vs rendered 2.000, max 2.0%)
+1:Slide 1 comment #1: [WARN] (comments-notes) Unresolved comment: 'Please replace placeholder graphic before review.'
+1:Stretched Chart: [WARN] (image-dpi) Image effective DPI 24.0 is below minimum 110.0 (x=24.0, y=48.0)
+
+=== Mocked COM Evaluation (Group B) ===
+1:Callout Box: [FAIL] (rendered-overflow) Rendered text overflows shape bounds (bottom by 18.0 pt)
+1:Callout Box: [WARN] (orphan-wrap) Orphan wrapped tail line (6 chars <= 12): 'state.'
+1:Callout Box: [WARN] (unit-split) Value '50' and unit 'kHz' split across lines 1-2
