@@ -17,11 +17,18 @@ Check PowerPoint layout, images, and typography before sharing a deck. The defau
 
 ## 30-second quickstart
 
-Install from a local checkout with Python 3.10+. Run these commands from its root with your own `.pptx` path.
+Install the release from GitHub with Python 3.10+ and Git, then lint your own `.pptx`. No checkout is needed.
 
 ```sh
-python -m pip install .
+python -m pip install "git+https://github.com/seh8717/deckink.git@v0.1.0"
 python -m deckink lint path/to/deck.pptx
+```
+
+With [uv](https://docs.astral.sh/uv/), install the `deckink` command in its own environment instead:
+
+```sh
+uv tool install "git+https://github.com/seh8717/deckink.git@v0.1.0"
+deckink lint path/to/deck.pptx
 ```
 
 The default command runs static XML checks only. On Windows with desktop PowerPoint, append `--mode com` for required rendering or `--mode auto` to allow static checks when PowerPoint is unavailable. Use COM only with trusted files.
@@ -72,9 +79,11 @@ Uses Windows PowerPoint COM automation via an isolated `powershell.exe` subproce
 
 ## Test dependencies
 
-The CLI and synthetic demo use only the standard library. Install the test-only extra for the python-pptx and Pillow interoperability test.
+The CLI and synthetic demo use only the standard library. Clone the repository and install the test-only extra for the python-pptx and Pillow interoperability test.
 
 ```sh
+git clone https://github.com/seh8717/deckink.git
+cd deckink
 python -m pip install ".[test]"
 python -B -m unittest discover -s tests -v
 ```
@@ -207,7 +216,7 @@ The helper checks `--com-timeout` between operations and attempts to close its c
 
 ## Synthetic Demo
 
-Run the self-contained synthetic demo (creates temporary decks in a temp directory, runs passing/failing XML lints and a mocked Group B evaluation, and cleans up):
+From the root of a checkout, run the self-contained synthetic demo (creates temporary decks in a temp directory, runs passing/failing XML lints and a mocked Group B evaluation, and cleans up):
 
 ```sh
 python -I -B examples/demo_synthetic.py
