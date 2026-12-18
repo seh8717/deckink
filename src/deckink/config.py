@@ -146,6 +146,7 @@ class CanvasConfig:
     severity: str = "FAIL"
     tolerance_pt: float = 1.0
     ignore_shapes: list[str] = field(default_factory=list)
+    off_slide_as_info: bool = True
 
 
 @dataclass
@@ -186,6 +187,7 @@ class KeepoutZonesConfig:
 class OverlapConfig:
     enabled: bool = True
     severity: str = "WARN"
+    mode: str = "text_partial"  # "text_partial" | "all"
     min_overlap_pt: float = 2.0
     ignore_shapes: list[str] = field(default_factory=list)
     exclude_background_frames: bool = True
@@ -385,7 +387,11 @@ def _compile_pattern_rule(
 
 
 def _parse_canvas(raw: dict[str, Any]) -> CanvasConfig:
-    _check_unknown_keys(raw, frozenset({"enabled", "severity", "tolerance_pt", "ignore_shapes"}), "canvas")
+    _check_unknown_keys(
+        raw,
+        frozenset({"enabled", "severity", "tolerance_pt", "ignore_shapes", "off_slide_as_info"}),
+        "canvas",
+    )
     cfg = CanvasConfig()
     if "enabled" in raw:
         cfg.enabled = _as_bool(raw["enabled"], "canvas.enabled")
@@ -395,6 +401,8 @@ def _parse_canvas(raw: dict[str, Any]) -> CanvasConfig:
         cfg.tolerance_pt = _as_number(raw["tolerance_pt"], "canvas.tolerance_pt", min_val=0.0)
     if "ignore_shapes" in raw:
         cfg.ignore_shapes = _as_str_list(raw["ignore_shapes"], "canvas.ignore_shapes", non_empty_items=True)
+    if "off_slide_as_info" in raw:
+        cfg.off_slide_as_info = _as_bool(raw["off_slide_as_info"], "canvas.off_slide_as_info")
     return cfg
 
 
@@ -514,6 +522,7 @@ def _parse_overlap(raw: dict[str, Any]) -> OverlapConfig:
             {
                 "enabled",
                 "severity",
+                "mode",
                 "min_overlap_pt",
                 "ignore_shapes",
                 "exclude_background_frames",
@@ -528,6 +537,11 @@ def _parse_overlap(raw: dict[str, Any]) -> OverlapConfig:
         cfg.enabled = _as_bool(raw["enabled"], "overlap.enabled")
     if "severity" in raw:
         cfg.severity = _as_severity(raw["severity"], "overlap.severity")
+    if "mode" in raw:
+        mode = _as_str(raw["mode"], "overlap.mode")
+        if mode not in ("text_partial", "all"):
+            raise ConfigError("'overlap.mode' must be 'text_partial' or 'all'")
+        cfg.mode = mode
     if "min_overlap_pt" in raw:
         cfg.min_overlap_pt = _as_number(raw["min_overlap_pt"], "overlap.min_overlap_pt", min_val=0.0)
     if "ignore_shapes" in raw:

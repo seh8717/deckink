@@ -174,8 +174,21 @@ class TestStaticChecks(unittest.TestCase):
         self.assertIn("Box A", res_warn.findings[0].shape)
         self.assertIn("Box B", res_warn.findings[0].shape)
 
-        # Configurable FAIL + disable image overlay exclusion
+        # Configurable FAIL + disable image overlay exclusion in 'all' mode
         res_fail = run_lint(
+            deck,
+            parse_config_dict(
+                {
+                    "only": ["shape-overlap"],
+                    "overlap": {"mode": "all", "severity": "FAIL", "exclude_image_overlays": False},
+                }
+            ),
+        )
+        self.assertEqual(res_fail.exit_code, 1)
+        self.assertEqual(len(res_fail.findings), 2)
+
+        # In default text_partial mode, picture+label is still skipped even when exclude_image_overlays=False
+        res_text_partial = run_lint(
             deck,
             parse_config_dict(
                 {
@@ -184,8 +197,299 @@ class TestStaticChecks(unittest.TestCase):
                 }
             ),
         )
-        self.assertEqual(res_fail.exit_code, 1)
-        self.assertEqual(len(res_fail.findings), 2)
+        self.assertEqual(res_text_partial.exit_code, 1)
+        self.assertEqual(len(res_text_partial.findings), 1)
+        self.assertIn("Box A", res_text_partial.findings[0].shape)
+
+    def test_shape_overlap_text_partial_and_all_modes(self) -> None:
+        builder = helpers.DeckBuilder()
+        s = builder.add_slide()
+        # 1. Two text shapes, partial overlap -> reported in both modes
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                2, "Text A", bbox=(20, 20, 120, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Alpha", size_pt=14)])],
+            )
+        )
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                3, "Text B", bbox=(100, 40, 120, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Beta", size_pt=14)])],
+            )
+        )
+        # 2. Text shape contained inside another text shape -> skipped in text_partial, reported in all
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                4, "Outer Text", bbox=(260, 20, 200, 120),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Outer", size_pt=14)])],
+            )
+        )
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                5, "Inner Text", bbox=(280, 40, 100, 50),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Inner", size_pt=14)])],
+            )
+        )
+        # 3. Whitespace-only shape partially overlapping a text shape -> skipped in text_partial, reported in all
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                6, "Whitespace Box", bbox=(20, 160, 120, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("   \t ", size_pt=14)])],
+            )
+        )
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                7, "Real Text", bbox=(100, 180, 120, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Visible", size_pt=14)])],
+            )
+        )
+        # 4. Filled shape (no text) above text shape, partial overlap -> skipped in text_partial, reported in all
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                8, "Covered Text", bbox=(260, 180, 120, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Hidden", size_pt=14)])],
+            )
+        )
+        s.shapes_xml.append(
+            helpers.xml_shape(9, "Cover Fill", bbox=(320, 200, 120, 60), fill_rgb="CC0000")
+        )
+        # 5. Picture ABOVE text shape, partial overlap -> skipped in text_partial, reported in all
+        s.media["rIdPicTop"] = ("top.png", helpers.make_png(200, 200))
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                10, "Under Pic Text", bbox=(500, 20, 120, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Under", size_pt=14)])],
+            )
+        )
+        s.shapes_xml.append(
+            helpers.xml_picture(11, "Top Pic", "rIdPicTop", (560, 40, 120, 60))
+        )
+        # 6. Table with text partially overlapping a text shape -> reported in both modes
+        s.shapes_xml.append(
+            helpers.xml_table(
+                12, "Data Table", (500, 180, 160, 80),
+                [[("", None, 12, "Calibri"), ("Cell Value", None, 12, "Calibri")]],
+            )
+        )
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                13, "Table Label", bbox=(600, 220, 140, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Note", size_pt=14)])],
+            )
+        )
+        # 7. Empty table (whitespace cell only) partially overlapping text shape -> skipped in text_partial
+        s.shapes_xml.append(
+            helpers.xml_table(
+                14, "Empty Table", (500, 320, 160, 80),
+                [[("   ", None, 12, "Calibri")]],
+            )
+        )
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                15, "Near Empty Table", bbox=(600, 360, 140, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Caption", size_pt=14)])],
+            )
+        )
+        # 8. Large background text box (>= 0.70 slide area) -> excluded by exclude_background_frames in both modes
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                16, "Huge Text BG", bbox=(0, 0, 960, 500),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Watermark", size_pt=14)])],
+            )
+        )
+
+        deck = builder.write(self.root / "overlap_modes.pptx")
+
+        # Default mode ("text_partial"): only (Text A / Text B) and (Data Table / Table Label)
+        res_default = run_lint(deck, parse_config_dict({"only": ["shape-overlap"]}))
+        self.assertEqual(
+            {f.shape for f in res_default.findings},
+            {"Text A / Text B", "Data Table / Table Label"},
+        )
+
+        # ignore_shapes works in text_partial mode
+        res_ignored = run_lint(
+            deck,
+            parse_config_dict({"only": ["shape-overlap"], "overlap": {"ignore_shapes": ["Data Table"]}}),
+        )
+        self.assertEqual({f.shape for f in res_ignored.findings}, {"Text A / Text B"})
+
+        # min_overlap_pt works in text_partial mode (Text A/B overlap is 40x40; Table/Label is 60x40)
+        res_min = run_lint(
+            deck,
+            parse_config_dict({"only": ["shape-overlap"], "overlap": {"min_overlap_pt": 50}}),
+        )
+        self.assertEqual(res_min.findings, [])
+
+        # Old behaviour ("all"): reports all 7 overlapping pairs (Huge Text BG still excluded)
+        res_all = run_lint(
+            deck,
+            parse_config_dict({"only": ["shape-overlap"], "overlap": {"mode": "all"}}),
+        )
+        self.assertEqual(
+            {f.shape for f in res_all.findings},
+            {
+                "Text A / Text B",
+                "Outer Text / Inner Text",
+                "Whitespace Box / Real Text",
+                "Covered Text / Cover Fill",
+                "Under Pic Text / Top Pic",
+                "Data Table / Table Label",
+                "Empty Table / Near Empty Table",
+            },
+        )
+
+    def test_shape_overlap_mutual_containment_and_half_pt_tolerance(self) -> None:
+        def lint_pair(
+            box_a: tuple[float, float, float, float],
+            box_b: tuple[float, float, float, float],
+        ) -> list:
+            builder = helpers.DeckBuilder()
+            s = builder.add_slide()
+            s.shapes_xml.append(
+                helpers.xml_shape(
+                    2, "Box A", bbox=box_a,
+                    paragraphs=[helpers.xml_paragraph([helpers.xml_run("First", size_pt=14)])],
+                )
+            )
+            s.shapes_xml.append(
+                helpers.xml_shape(
+                    3, "Box B", bbox=box_b,
+                    paragraphs=[helpers.xml_paragraph([helpers.xml_run("Second", size_pt=14)])],
+                )
+            )
+            deck = builder.write(self.root / "pair.pptx")
+            return run_lint(deck, parse_config_dict({"only": ["shape-overlap"]})).findings
+
+        # Identical boxes with text -> mutually containing, reported as 1 WARN
+        identical = lint_pair((50, 50, 100, 30), (50, 50, 100, 30))
+        self.assertEqual(len(identical), 1)
+        self.assertEqual(identical[0].severity, "WARN")
+
+        # Exact 0.5 pt shift of same-sized boxes -> mutually containing at both positions -> 1 WARN each
+        for x_a, x_b in [(13.7, 14.2), (13.0, 13.5)]:
+            with self.subTest(mutual_shift=(x_a, x_b)):
+                hits = lint_pair((x_a, 10, 100, 30), (x_b, 10, 100, 30))
+                self.assertEqual(len(hits), 1)
+                self.assertEqual(hits[0].severity, "WARN")
+
+        # One-way containment at exact 0.5 pt boundary behaves identically at both positions -> skipped
+        for x_outer, x_inner in [(13.7, 13.2), (13.0, 12.5)]:
+            with self.subTest(one_way_boundary=(x_outer, x_inner)):
+                self.assertEqual(lint_pair((x_outer, 10, 150, 60), (x_inner, 10, 100, 30)), [])
+
+        # Real strict containment -> still skipped
+        self.assertEqual(lint_pair((260, 20, 200, 120), (280, 40, 100, 50)), [])
+
+        # Just past 0.5 pt overhang (0.6 pt) -> neither contains the other -> 1 WARN
+        past_tol = lint_pair((13.7, 10, 150, 60), (13.1, 10, 100, 30))
+        self.assertEqual(len(past_tol), 1)
+        self.assertEqual(past_tol[0].severity, "WARN")
+
+    def test_canvas_bounds_off_slide_edge_tolerance_rotated_connectors_and_config(self) -> None:
+        builder = helpers.DeckBuilder(width_pt=960.0, height_pt=540.0)
+        s = builder.add_slide()
+        # Completely off-slide on each side
+        s.shapes_xml.append(helpers.xml_shape(2, "Off Left", bbox=(-120, 50, 100, 60)))
+        s.shapes_xml.append(helpers.xml_shape(3, "Off Right", bbox=(980, 50, 100, 60)))
+        s.shapes_xml.append(helpers.xml_shape(4, "Off Top", bbox=(100, -80, 100, 60)))
+        s.shapes_xml.append(helpers.xml_shape(5, "Off Bottom", bbox=(100, 560, 100, 60)))
+        # Touches left edge only (right == 0.0) -> completely off-slide
+        s.shapes_xml.append(helpers.xml_shape(6, "Touches Left Edge", bbox=(-100, 200, 100, 60)))
+        # Touches right edge only (left == 960.0) -> completely off-slide
+        s.shapes_xml.append(helpers.xml_shape(7, "Touches Right Edge", bbox=(960, 200, 100, 60)))
+        # Enters slide by 0.5 pt (right == 0.5, left == -50) -> partly outside (FAIL), even with tolerance_pt=1.0
+        s.shapes_xml.append(helpers.xml_shape(8, "Barely Enters Slide", bbox=(-50, 300, 50.5, 60)))
+        # Tiny shape completely outside but within tolerance_pt=1.0 (left == -0.8) -> not reported at all
+        s.shapes_xml.append(helpers.xml_shape(9, "Within Tolerance", bbox=(-0.8, 100, 0.5, 20)))
+        # Rotated shape completely off-slide (center at (-60, 100), 40x20 rotated 45 deg -> right < -30)
+        s.shapes_xml.append(helpers.xml_shape(10, "Rotated Off", bbox=(-80, 90, 40, 20), rot_deg=45.0))
+        # Rotated shape partly outside (center at (10, 400), 10x100 rotated 90 deg -> AABB left=-40, right=60)
+        s.shapes_xml.append(helpers.xml_shape(11, "Rotated Partial", bbox=(5, 350, 10, 100), rot_deg=90.0))
+        # Connectors: completely off, touching edge, along top/left edge, and crossing into slide
+        s.shapes_xml.append(helpers.xml_connector(12, "Conn Off", (-100, 100, 80, 0)))
+        s.shapes_xml.append(helpers.xml_connector(13, "Conn Touch Edge", (-100, 120, 100, 0)))
+        s.shapes_xml.append(helpers.xml_connector(14, "Conn Along Left Edge", (0, -20, 0, 200)))
+        s.shapes_xml.append(helpers.xml_connector(15, "Conn Partial", (-50, 140, 100, 0)))
+
+        deck = builder.write(self.root / "canvas_off_slide.pptx")
+
+        # Default config: off_slide_as_info=True
+        res = run_lint(deck, parse_config_dict({"only": ["canvas-bounds"]}))
+        by_shape = {f.shape: f for f in res.findings}
+        self.assertNotIn("Within Tolerance", by_shape)
+
+        expected_info = {
+            "Off Left",
+            "Off Right",
+            "Off Top",
+            "Off Bottom",
+            "Touches Left Edge",
+            "Touches Right Edge",
+            "Rotated Off",
+            "Conn Off",
+            "Conn Touch Edge",
+            "Conn Along Left Edge",
+        }
+        expected_fail = {"Barely Enters Slide", "Rotated Partial", "Conn Partial"}
+        self.assertEqual(set(by_shape), expected_info | expected_fail)
+        for name in expected_info:
+            self.assertEqual(by_shape[name].severity, "INFO", name)
+            self.assertIn("completely off the slide", by_shape[name].message)
+            self.assertTrue(by_shape[name].details.get("completely_off_slide"))
+        for name in expected_fail:
+            self.assertEqual(by_shape[name].severity, "FAIL", name)
+            self.assertIn("exceeds slide canvas", by_shape[name].message)
+            self.assertNotIn("completely_off_slide", by_shape[name].details)
+
+        # Existing config with canvas.severity="WARN" (off_slide_as_info defaults to True):
+        # partly outside -> WARN, completely outside -> INFO
+        res_warn = run_lint(
+            deck,
+            parse_config_dict({"only": ["canvas-bounds"], "canvas": {"severity": "WARN"}}),
+        )
+        by_shape_warn = {f.shape: f for f in res_warn.findings}
+        for name in expected_info:
+            self.assertEqual(by_shape_warn[name].severity, "INFO", name)
+        for name in expected_fail:
+            self.assertEqual(by_shape_warn[name].severity, "WARN", name)
+
+        # Old behaviour: off_slide_as_info=False restores configured severity and original message for all
+        res_old = run_lint(
+            deck,
+            parse_config_dict({"only": ["canvas-bounds"], "canvas": {"off_slide_as_info": False}}),
+        )
+        self.assertEqual(len(res_old.findings), len(expected_info | expected_fail))
+        for f in res_old.findings:
+            self.assertEqual(f.severity, "FAIL", f.shape)
+            self.assertIn("exceeds slide canvas", f.message)
+            self.assertNotIn("completely_off_slide", f.details)
+
+        # Larger tolerance_pt suppresses shapes within tolerance but does NOT turn partly-inside shapes into INFO
+        res_tol = run_lint(
+            deck,
+            parse_config_dict({"only": ["canvas-bounds"], "canvas": {"tolerance_pt": 10.0}}),
+        )
+        by_shape_tol = {f.shape: f for f in res_tol.findings}
+        self.assertEqual(by_shape_tol["Barely Enters Slide"].severity, "FAIL")
+
+    def test_off_slide_only_deck_exits_zero(self) -> None:
+        builder = helpers.DeckBuilder(width_pt=960.0, height_pt=540.0)
+        s = builder.add_slide()
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                2, "Scratch Note", bbox=(1000, 40, 150, 80),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Draft", size_pt=14)])],
+            )
+        )
+        deck = builder.write(self.root / "off_slide_only.pptx")
+        res = run_lint(deck, parse_config_dict({"fail_on_warn": True}))
+        self.assertEqual(res.exit_code, 0)
+        self.assertEqual(res.fail_count, 0)
+        self.assertEqual(res.warn_count, 0)
+        self.assertEqual(res.info_count, 1)
+        self.assertEqual(res.findings[0].check_id, "canvas-bounds")
+        self.assertEqual(res.findings[0].severity, "INFO")
 
     def test_image_aspect_crop_exif_group_scaling_dpi_border_and_unknown_format(self) -> None:
         builder = helpers.DeckBuilder()

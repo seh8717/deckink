@@ -144,6 +144,29 @@ class TestCliAndConfig(unittest.TestCase):
         after_sha = hashlib.sha256(self.deck.read_bytes()).hexdigest()
         self.assertEqual(before_sha, after_sha)
 
+    def test_cli_off_slide_only_exits_zero_and_old_option_exits_one(self) -> None:
+        builder = helpers.DeckBuilder()
+        s = builder.add_slide()
+        s.shapes_xml.append(
+            helpers.xml_shape(
+                2, "Off Canvas Note", bbox=(1000, 40, 120, 60),
+                paragraphs=[helpers.xml_paragraph([helpers.xml_run("Note", size_pt=14)])],
+            )
+        )
+        off_deck = builder.write(self.root / "off_slide_cli.pptx")
+
+        rc, out, err = _invoke(["lint", str(off_deck), "--fail-on-warn"])
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("fail=0 warn=0 info=1 | status=PASS", out)
+        self.assertIn("completely off the slide", out)
+
+        cfg_path = self.root / "old_canvas.json"
+        cfg_path.write_text(json.dumps({"canvas": {"off_slide_as_info": False}}), encoding="utf-8")
+        rc_old, out_old, err_old = _invoke(["lint", str(off_deck), "--config", str(cfg_path)])
+        self.assertEqual((rc_old, err_old), (1, ""))
+        self.assertIn("fail=1 warn=0 info=0 | status=FAIL", out_old)
+        self.assertIn("exceeds slide canvas", out_old)
+
     def test_zero_slides_selected_and_empty_deck_are_exit_2(self) -> None:
         self.assert_error_exit2(["lint", str(self.deck), "--slides", "5-7"], "Zero slides")
         self.assert_error_exit2(["lint", str(self.deck), "--slides", "3-1"], "Invalid slide range")
@@ -173,6 +196,9 @@ class TestCliAndConfig(unittest.TestCase):
             ({"canvas": {"bogus": 1}}, "Unknown key"),
             ({"canvas": {"tolerance_pt": True}}, "must be a number"),
             ({"canvas": {"severity": "CRITICAL"}}, "must be one of"),
+            ({"canvas": {"off_slide_as_info": "yes"}}, "must be a boolean"),
+            ({"overlap": {"mode": "strict"}}, "must be 'text_partial' or 'all'"),
+            ({"overlap": {"mode": True}}, "must be a string"),
             ({"mode": "libreoffice"}, "must be one of"),
             ({"only": ["nonexistent-check"]}, "Unknown check ID"),
             ({"keepout_zones": {"zones": [{"name": "z", "left": 50, "top": 10, "right": 50, "bottom": 40}]}}, "left < right"),

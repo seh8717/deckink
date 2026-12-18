@@ -150,8 +150,16 @@ class TestOutput(Synthetic):
         self.assertIn("status=PASS", target.read_text())
 
     def test_report_limits(self):
-        self.build(*[h.xml_shape(i, "Q" * 800) for i in range(2, 5)])
-        for f in self.findings():
+        self.build(
+            *[
+                h.xml_shape(i, "Q" * 800, bbox=(50 + i * 20, 50, 100, 50),
+                            paragraphs=[h.xml_paragraph([h.xml_run(f"T{i}")])])
+                for i in range(2, 5)
+            ]
+        )
+        hits = self.findings()
+        self.assertTrue(hits)
+        for f in hits:
             self.assertLess(len(f.shape), 256)
             self.assertLess(len(f.details["shape_a"]), 128)
             self.assertLess(len(f.message), 512)
@@ -256,8 +264,12 @@ class TestRules(Synthetic):
         # Decimal EMU coordinates can produce 2.0000000000000018 pt.
         for x, expected in [(2.1, 0), (2.1 - 1 / 12700, 1)]:
             with self.subTest(x=x):
-                self.build(h.xml_shape(2, "A", bbox=(0.1, 10, 4, 10)),
-                           h.xml_shape(3, "B", bbox=(x, 10, 30, 10)))
+                self.build(
+                    h.xml_shape(2, "A", bbox=(0.1, 10, 4, 10),
+                                paragraphs=[h.xml_paragraph([h.xml_run("A")])]),
+                    h.xml_shape(3, "B", bbox=(x, 10, 30, 10),
+                                paragraphs=[h.xml_paragraph([h.xml_run("B")])]),
+                )
                 self.assertEqual(len(self.findings()), expected)
 
     def test_table_notes(self):
@@ -295,7 +307,11 @@ class TestRules(Synthetic):
     def test_per_slide_budget(self):
         b = h.DeckBuilder()
         for _ in range(2):
-            b.add_slide().shapes_xml.extend(h.xml_shape(i, "S") for i in (2, 3))
+            b.add_slide().shapes_xml.extend(
+                h.xml_shape(i, "S", bbox=(50 + i * 20, 50, 100, 50),
+                            paragraphs=[h.xml_paragraph([h.xml_run(f"S{i}")])])
+                for i in (2, 3)
+            )
         b.write(self.deck)
         with patch("deckink.limits.MAX_COMPARISONS", 1):
             self.assertEqual(self.invoke()[0], 0)

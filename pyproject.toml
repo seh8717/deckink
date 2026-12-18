@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deckink"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-dependency PowerPoint (.pptx) linter with cross-platform XML checks and optional Windows COM rendering"
 readme = "README.md"
 license = "Apache-2.0"

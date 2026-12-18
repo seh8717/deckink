@@ -182,10 +182,17 @@ class TestInput(Synthetic):
     def test_resource_limits(self):
         b = h.DeckBuilder()
         for _ in range(2):
-            b.add_slide().shapes_xml.extend(h.xml_shape(n, f"S{n}") for n in [2, 3])
+            b.add_slide().shapes_xml.extend(
+                h.xml_shape(n, f"S{n}", bbox=(50 + n * 20, 50, 100, 50),
+                            paragraphs=[h.xml_paragraph([h.xml_run(f"S{n}")])])
+                for n in [2, 3]
+            )
         b.write(self.deck)
         # The comparison budget is per slide. Exceed it on one slide.
-        b.slides[0].shapes_xml.append(h.xml_shape(4, "Third"))
+        b.slides[0].shapes_xml.append(
+            h.xml_shape(4, "Third", bbox=(130, 50, 100, 50),
+                        paragraphs=[h.xml_paragraph([h.xml_run("Third")])])
+        )
         b.write(self.deck)
         for key, cap in [("MAX_SHAPES", 3), ("MAX_COMPARISONS", 1), ("MAX_FINDINGS", 1)]:
             with self.subTest(key=key), patch("deckink.limits." + key, cap):
@@ -398,6 +405,14 @@ class TestGeometry(Synthetic):
     def test_small_overlap(self):
         self.build(h.xml_shape(2, "Thin", bbox=(20, 20, 1.5, 50)),
                    h.xml_shape(3, "Other", bbox=(20, 20, 10, 50)))
+        self.assertEqual(len(self.findings(overlap=dict(mode="all", min_overlap_pt=1))), 1)
+        self.assertEqual(self.findings(overlap=dict(mode="all")), [])
+        self.build(
+            h.xml_shape(2, "Thin", bbox=(18.0, 20, 1.8, 50),
+                        paragraphs=[h.xml_paragraph([h.xml_run("A")])]),
+            h.xml_shape(3, "Other", bbox=(18.6, 20, 10, 50),
+                        paragraphs=[h.xml_paragraph([h.xml_run("B")])]),
+        )
         self.assertEqual(len(self.findings(overlap=dict(min_overlap_pt=1))), 1)
         self.assertEqual(self.findings(), [])
 

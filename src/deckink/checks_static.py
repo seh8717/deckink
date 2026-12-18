@@ -51,6 +51,16 @@ def _crosses_zone(shape: ShapeData, zone: Rect, tol: float) -> bool:
     return start < stop
 
 
+def _is_completely_off_slide(bbox: Rect, slide_width_pt: float, slide_height_pt: float) -> bool:
+    """Return True when the transformed AABB has no interior inside (0, sw) x (0, sh)."""
+    return (
+        bbox.right <= EPSILON_PT
+        or bbox.left >= slide_width_pt - EPSILON_PT
+        or bbox.bottom <= EPSILON_PT
+        or bbox.top >= slide_height_pt - EPSILON_PT
+    )
+
+
 def _check_canvas_bounds(slide: SlideData, cfg: LintConfig) -> list[Finding]:
     c = cfg.canvas
     tol = c.tolerance_pt + EPSILON_PT
@@ -71,18 +81,28 @@ def _check_canvas_bounds(slide: SlideData, cfg: LintConfig) -> list[Finding]:
         if b.bottom > sh + tol:
             edges.append(f"bottom by {b.bottom - sh:.1f} pt")
         if edges:
+            off_slide = c.off_slide_as_info and _is_completely_off_slide(b, sw, sh)
+            severity = "INFO" if off_slide else c.severity
+            message = (
+                f"Shape is completely off the slide ({', '.join(edges)})"
+                if off_slide
+                else f"Shape exceeds slide canvas ({', '.join(edges)})"
+            )
+            details = {
+                "bbox_pt": [round(b.left, 2), round(b.top, 2), round(b.right, 2), round(b.bottom, 2)],
+                "slide_pt": [round(sw, 2), round(sh, 2)],
+            }
+            if off_slide:
+                details["completely_off_slide"] = True
             findings.append(
                 Finding(
                     check_id="canvas-bounds",
-                    severity=c.severity,
+                    severity=severity,
                     slide=slide.slide_number,
                     shape=display(shp.name),
                     shape_id=shp.shape_id or None,
-                    message=f"Shape exceeds slide canvas ({', '.join(edges)})",
-                    details={
-                        "bbox_pt": [round(b.left, 2), round(b.top, 2), round(b.right, 2), round(b.bottom, 2)],
-                        "slide_pt": [round(sw, 2), round(sh, 2)],
-                    },
+                    message=message,
+                    details=details,
                 )
             )
     return findings
@@ -162,8 +182,11 @@ def _check_shape_overlap(slide: SlideData, cfg: LintConfig, budget: Budget) -> l
     min_ov = ov.min_overlap_pt
 
     candidates: list[ShapeData] = []
+    text_partial = ov.mode == "text_partial"
     for shp in slide.shapes:
         if shp.bbox is None or shp.kind == "connector":
+            continue
+        if text_partial and not shp.has_text:
             continue
         if shp.bbox.width <= min_ov or shp.bbox.height <= min_ov:
             continue
@@ -189,6 +212,13 @@ def _check_shape_overlap(slide: SlideData, cfg: LintConfig, budget: Budget) -> l
         oy = a.bbox.overlap_y(b.bbox)
         if ox <= min_ov + EPSILON_PT or oy <= min_ov + EPSILON_PT:
             continue
+
+        if text_partial:
+            contain_tol = 0.5 + EPSILON_PT
+            a_contains_b = a.bbox.contains(b.bbox, tol=contain_tol)
+            b_contains_a = b.bbox.contains(a.bbox, tol=contain_tol)
+            if a_contains_b != b_contains_a:
+                continue
 
         # Exclude decorative container frames enclosing content shapes
         if ov.exclude_background_frames:

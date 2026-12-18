@@ -328,6 +328,7 @@ class ShapeData:
     picture: PictureData | None = None
     table: TableData | None = None
     has_fill: bool = False
+    has_text: bool = False
     is_decorative_frame: bool = False
     segment: tuple[tuple[float, float], tuple[float, float]] | None = None
 
@@ -685,6 +686,7 @@ def _walk_shape_tree(
                     font_ref_idx=_extract_font_ref_idx(child),
                     tx_body=tx_body,
                     has_fill=has_fill,
+                    has_text=bool(plain_txt),
                     is_decorative_frame=(not plain_txt and (has_fill or _parse_border(sp_pr)[0])),
                 )
             )
@@ -731,6 +733,11 @@ def _walk_shape_tree(
             tbl_el = child.find(f".//{qn(NS_A, 'tbl')}")
             if tbl_el is not None:
                 tbl_data = _parse_table(tbl_el)
+                table_has_text = any(
+                    bool(_extract_plain_text(cell.tx_body).strip())
+                    for row in tbl_data.rows
+                    for cell in row
+                )
                 out_shapes.append(
                     ShapeData(
                         shape_id=shape_id,
@@ -747,6 +754,7 @@ def _walk_shape_tree(
                         font_ref_idx=None,
                         tx_body=None,
                         table=tbl_data,
+                        has_text=table_has_text,
                     )
                 )
             else:
